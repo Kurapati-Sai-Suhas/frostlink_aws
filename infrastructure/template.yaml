@@ -146,6 +146,7 @@ Resources:
           - Idempotency-Key
           - x-correlation-id
           - x-demo-actor
+          - x-active-role
         ExposeHeaders:
           - x-correlation-id
           - x-idempotency-replayed

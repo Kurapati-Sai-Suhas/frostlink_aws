@@ -20,7 +20,7 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
-import { api, ApiError, SESSION_STORAGE_KEY } from './lib/api';
+import { ACTIVE_ROLE_STORAGE_KEY, api, ApiError, SESSION_STORAGE_KEY } from './lib/api';
 import { cognitoRefreshSession, cognitoSignOut, isCognitoConfigured } from './lib/cognito';
 import {
   clearSessionCookie,
@@ -41,6 +41,7 @@ import type {
   Shelter,
   ShelterRequest,
   UserProfile,
+  UserRole,
 } from './types';
 import { AdminView } from './views/AdminView';
 import { AuditTrailView } from './views/AuditTrailView';
@@ -117,6 +118,7 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
   const [actorKey, setActorKey] = useState<string>('vol-asha');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [hasSession, setHasSession] = useState(false);
+  const [activeViewRole, setActiveViewRole] = useState<UserRole | null>(null);
 
   const [summary, setSummary] = useState<OverviewSummary | null>(null);
   const [points, setPoints] = useState<CollectionPoint[]>([]);
@@ -134,6 +136,9 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
     stage: ReliefStage;
   } | null>(null);
 
+  const effectiveProfileRole: UserRole =
+    profile?.role === 'ADMIN' && activeViewRole ? activeViewRole : (profile?.role ?? 'VOLUNTEER');
+
   const activeActor: DemoActor | null =
     actors.find((a) => a.key === actorKey) ??
     (profile
@@ -141,7 +146,7 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
           key: '',
           userId: profile.userId,
           displayName: profile.displayName,
-          role: profile.role,
+          role: effectiveProfileRole,
           scopeId: profile.scopeId || undefined,
           isDemo: profile.isDemo,
         }
@@ -302,6 +307,39 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
       });
   }, [loadAll]);
 
+  useEffect(() => {
+    if (profile?.role === 'ADMIN' && typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem(ACTIVE_ROLE_STORAGE_KEY) as UserRole | null;
+      if (
+        saved &&
+        ['ADMIN', 'COLLECTION_COORDINATOR', 'SHELTER_COORDINATOR', 'VOLUNTEER'].includes(saved)
+      ) {
+        setActiveViewRole(saved);
+      } else {
+        setActiveViewRole('ADMIN');
+      }
+    } else if (profile && profile.role !== 'ADMIN') {
+      setActiveViewRole(null);
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
+      }
+    }
+  }, [profile?.role]);
+
+  const handleSwitchAdminRole = async (nextRole: UserRole) => {
+    if (profile?.role !== 'ADMIN') return;
+    setActiveViewRole(nextRole);
+    if (typeof window !== 'undefined') {
+      if (nextRole === 'ADMIN') {
+        window.localStorage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(ACTIVE_ROLE_STORAGE_KEY, nextRole);
+      }
+    }
+    await loadAll(actorKey);
+    showToast(`Switched workspace view to ${ROLE_LABELS[nextRole]}.`);
+  };
+
   const handleLogout = async () => {
     try {
       if (isCognitoConfigured()) {
@@ -314,6 +352,7 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
     }
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      window.localStorage.removeItem(ACTIVE_ROLE_STORAGE_KEY);
       clearSessionCookie();
       clearSessionUrl();
       window.location.href = '/login';
@@ -470,18 +509,33 @@ export function App({ initialTab }: { initialTab?: NavTab } = {}) {
               </select>
             ) : (
               profile && (
-                <button
-                  type="button"
-                  onClick={() => navigate('profile')}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#C9D6C3] bg-white px-3.5 text-xs font-medium text-[#2F4534] hover:bg-[#E8EFE4]"
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2F4534] text-[10px] font-semibold text-[#F9F2E9]">
-                    {profile.displayName.slice(0, 2).toUpperCase()}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {profile.displayName} · {ROLE_LABELS[profile.role]}
-                  </span>
-                </button>
+                <>
+                  {profile.role === 'ADMIN' && (
+                    <select
+                      aria-label="Switch active role"
+                      value={effectiveProfileRole}
+                      onChange={(e) => handleSwitchAdminRole(e.target.value as UserRole)}
+                      className="min-h-[40px] rounded-full border border-[#2F4534]/30 bg-[#E8EFE4] px-3.5 text-xs font-semibold text-[#2F4534] transition-colors hover:border-[#2F4534]"
+                    >
+                      <option value="ADMIN">Role: Admin</option>
+                      <option value="COLLECTION_COORDINATOR">Role: Collection Coordinator</option>
+                      <option value="SHELTER_COORDINATOR">Role: Shelter Coordinator</option>
+                      <option value="VOLUNTEER">Role: Volunteer</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate('profile')}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#C9D6C3] bg-white px-3.5 text-xs font-medium text-[#2F4534] hover:bg-[#E8EFE4]"
+                  >
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2F4534] text-[10px] font-semibold text-[#F9F2E9]">
+                      {profile.displayName.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {profile.displayName} · {ROLE_LABELS[effectiveProfileRole]}
+                    </span>
+                  </button>
+                </>
               )
             )}
             <button

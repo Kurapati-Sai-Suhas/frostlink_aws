@@ -102,6 +102,13 @@ def resolve_actor(headers: dict[str, str]) -> Actor:
         )
         scope_id = headers.get("x-cognito-scope", "").strip() or None
         email = headers.get("x-cognito-email", "").strip().lower()
+        requested_view_role = headers.get("x-active-role", "").strip().upper()
+
+        def _apply_admin_stepdown(base_role: str) -> str:
+            if base_role == "ADMIN" and requested_view_role in valid_roles:
+                return requested_view_role
+            return base_role
+
         is_super_admin = email in SUPER_ADMIN_EMAILS
         # Use trusted backend UserProfile role/scope (DynamoDB on AWS across all Lambda containers, SQLite locally).
         try:
@@ -114,10 +121,11 @@ def resolve_actor(headers: dict[str, str]) -> Actor:
                     if str(ddb_item.get("accountStatus", "ACTIVE")).upper() != "ACTIVE":
                         raise AppError(403, "ACCOUNT_DEACTIVATED", "This account has been deactivated.")
                     ddb_role = "ADMIN" if is_super_admin else str(ddb_item.get("role", "VOLUNTEER")).upper()
+                    safe_role = ddb_role if ddb_role in valid_roles else "VOLUNTEER"
                     return Actor(
                         user_id=sub,
                         display_name=str(ddb_item.get("displayName") or display_name),
-                        role=ddb_role if ddb_role in valid_roles else "VOLUNTEER",
+                        role=_apply_admin_stepdown(safe_role),
                         scope_id=str(ddb_item.get("scopeId") or "") or None,
                         is_demo=False,
                         email=str(ddb_item.get("email") or email),
@@ -140,7 +148,7 @@ def resolve_actor(headers: dict[str, str]) -> Actor:
                     return Actor(
                         user_id=existing.user_id,
                         display_name=existing.display_name or display_name,
-                        role=effective_role,
+                        role=_apply_admin_stepdown(effective_role),
                         scope_id=existing.scope_id or None,
                         is_demo=False,
                         email=existing.email or email,
@@ -153,7 +161,7 @@ def resolve_actor(headers: dict[str, str]) -> Actor:
         return Actor(
             user_id=sub,
             display_name=display_name,
-            role="ADMIN" if is_super_admin else role,
+            role=_apply_admin_stepdown("ADMIN" if is_super_admin else role),
             scope_id=None if is_super_admin else scope_id,
             is_demo=False,
             email=email,

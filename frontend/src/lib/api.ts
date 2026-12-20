@@ -39,6 +39,16 @@ export class ApiError extends Error {
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? '';
 const API_PREFIX = '/api/v1';
 export const SESSION_STORAGE_KEY = 'frostlink_session_token';
+export const ACTIVE_ROLE_STORAGE_KEY = 'frostlink_active_role';
+
+function getStoredActiveRole(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_ROLE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -71,6 +81,16 @@ async function request<T>(
   }
   if (options.idempotencyKey) {
     headers['Idempotency-Key'] = options.idempotencyKey;
+  }
+  const activeRole = getStoredActiveRole();
+  if (
+    activeRole &&
+    !path.startsWith('/api/me') &&
+    !path.startsWith('/api/admin') &&
+    !path.startsWith('/api/auth') &&
+    !options.actorKey?.startsWith('vol-lab-')
+  ) {
+    headers['x-active-role'] = activeRole;
   }
 
   const targetPath = path.startsWith('/api/')
