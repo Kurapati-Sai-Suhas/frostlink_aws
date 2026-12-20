@@ -42,3 +42,11 @@ YOUTUBE_DEMO_SCRIPT.md
 docs/team/CONTRIBUTION_K_BHAVITHAGNA.md
 docs/team/CONTRIBUTION_SESANK_BURUGUPALLI.md
 docs/team/CONTRIBUTION_SAI_SUHAS_KURAPATI.md
+
+# Local rendered marketing video drafts (keep frostlink-cinematic.mp4 tracked)
+frostlink-saas-launch.mp4
+FROSTLINK_SAAS_VIDEO_PACK.md
+
+# Local agent skills (ignored by git)
+.agents/skills/
+skills-lock.json
